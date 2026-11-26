@@ -15,39 +15,39 @@ import time
 
 from DRN_1_Env import NonlinearQuadrotorEnv
 
-# IC = np.array([[ 0.03047171, -0.10399841],
-#                 [ 0.07504512,  0.09405647],
-#                 [-0.19510352, -0.13021795],
-#                 [ 0.01278404, -0.03162426],
-#                 [-0.00168012, -0.08530439],
-#                 [ 0.0879398 ,  0.07777919],
-#                 [ 0.00660307,  0.11272412],
-#                 [ 0.04675093, -0.08592925],
-#                 [ 0.03687508, -0.09588826],
-#                 [ 0.08784503, -0.00499259]])
+IC = np.array([[ 0.03047171, -0.10399841],
+                [ 0.07504512,  0.09405647],
+                [-0.19510352, -0.13021795],
+                [ 0.01278404, -0.03162426],
+                [-0.00168012, -0.08530439],
+                [ 0.0879398 ,  0.07777919],
+                [ 0.00660307,  0.11272412],
+                [ 0.04675093, -0.08592925],
+                [ 0.03687508, -0.09588826],
+                [ 0.08784503, -0.00499259]])
 
 
-IC = np.array([[ 0.01257302, -0.01321049],
-                [ 0.06404227,  0.01049001],
-                [-0.05356694,  0.03615951],
-                [ 0.1304    ,  0.0947081 ],
-                [-0.07037352, -0.12654215],
-                [-0.06232745,  0.0041326 ],
-                [-0.23250308, -0.02187917],
-                [-0.12459109, -0.07322674],
-                [-0.0544259 , -0.03163002],
-                [ 0.04116305,  0.10425134]])
+# IC = np.array([[ 0.01257302, -0.01321049],
+#                 [ 0.06404227,  0.01049001],
+#                 [-0.05356694,  0.03615951],
+#                 [ 0.1304    ,  0.0947081 ],
+#                 [-0.07037352, -0.12654215],
+#                 [-0.06232745,  0.0041326 ],
+#                 [-0.23250308, -0.02187917],
+#                 [-0.12459109, -0.07322674],
+#                 [-0.0544259 , -0.03163002],
+#                 [ 0.04116305,  0.10425134]])
 
 import argparse
 parser = argparse.ArgumentParser(description="Run the Quadrotor PSF simulation (12-state linearized closed-loop filter, with rate constraints).")
 parser.add_argument('-ocx', '--obs-center-x', type=float, default=-2.0, help='X coordinate of the obstacle center')
 parser.add_argument('-ocy', '--obs-center-y', type=float, default=-2.0, help='Y coordinate of the obstacle center')
 parser.add_argument('-or', '--obs-radius', type=float, default=0.5, help='Radius of the obstacle')
-parser.add_argument('-xi', '--x-init', type=float, default=-3.6+IC[2,0], help='Initial X position')
-parser.add_argument('-yi', '--y-init', type=float, default=-3.8+IC[2,1], help='Initial Y position')
+parser.add_argument('-xi', '--x-init', type=float, default=-3.6+IC[9,0], help='Initial X position')
+parser.add_argument('-yi', '--y-init', type=float, default=-3.8+IC[9,1], help='Initial Y position')
 parser.add_argument('-zi', '--z-init', type=float, default=3.0, help='Initial Z position')
 parser.add_argument('-rid', '--run-id', type=str, default='', help='Optional run identifier')
-parser.add_argument('-wu', '--weight-u', type=float, default=1000.0, help='Weight on the ||u - u_theta||^2 term in the MPC cost (default: 10)')
+parser.add_argument('-wu', '--weight-u', type=float, default=10.0, help='Weight on the ||u - u_theta||^2 term in the MPC cost (default: 10)')
 args = parser.parse_args()
 obs_center = np.array([args.obs_center_x, args.obs_center_y])
 obs_radius = args.obs_radius
@@ -60,7 +60,7 @@ h       = env.h
 n_sub   = env.n_substeps
 
 N     = 10
-T_sim = 600
+T_sim = 1000
 
 nx_phys = 12
 n_aug   = 3
@@ -83,7 +83,7 @@ x_max = np.concatenate([env.x_max.copy(), u_max])
 # goal
 x_goal  = env.goal_pos.copy()
 
-SLACK_PEN  = 400+4*args.weight_u
+SLACK_PEN  = 600+4*args.weight_u
 weight_Q = 1
 weight_U = args.weight_u # 10, 100, 1000
 
@@ -239,7 +239,7 @@ mpc.set_param(
         'ipopt.print_level': 0,
         'print_time': 0,
         'ipopt.sb': 'yes',
-        'ipopt.max_wall_time': 0.08,
+        'ipopt.max_wall_time': 0.07,
     }
 )
 
@@ -264,6 +264,12 @@ for name in bounded_state_names:
     mpc.bounds['lower', '_x', name] = x_min[i]
     mpc.bounds['upper', '_x', name] = x_max[i]
 
+# # Terminal constraint: safe equilibrium (hover at any position)
+# for name in ['vx', 'vy', 'vz', 'phi', 'theta', 'psi', 'p', 'q', 'r',
+#              'vxref_prev', 'vyref_prev', 'vzref_prev']:
+#     mpc.terminal_bounds['lower', name] = -1e-3 # -1e-3 # 0.0
+#     mpc.terminal_bounds['upper', name] = 1e-3 # 1e-3 # 0.0
+
 mpc.set_nl_cons('rate_vxref_ub',  vxref - vxref_prev_, ub=a_max[0])
 mpc.set_nl_cons('rate_vxref_lb', -(vxref - vxref_prev_), ub=-a_min[0])
 mpc.set_nl_cons('rate_vyref_ub',  vyref - vyref_prev_, ub=a_max[1])
@@ -271,10 +277,14 @@ mpc.set_nl_cons('rate_vyref_lb', -(vyref - vyref_prev_), ub=-a_min[1])
 mpc.set_nl_cons('rate_vzref_ub',  vzref - vzref_prev_, ub=a_max[2])
 mpc.set_nl_cons('rate_vzref_lb', -(vzref - vzref_prev_), ub=-a_min[2])
 
+# # Predicted next position, built from the model's own variables
+x_vec_m = vertcat(*[model.x[n] for n in state_names])
+u_vec_m = vertcat(*[model.u[n] for n in ['vxref', 'vyref', 'vzref']])
+p_next = mtimes(DM(Ad[0:2, :]), x_vec_m) + mtimes(DM(Bd[0:2, :]), u_vec_m)
 mpc.set_nl_cons('obstacle',
     (0.2 + obs_radius) ** 2
-    - (obs_center[0] - x_) ** 2
-    - (obs_center[1] - y_) ** 2,
+    - (obs_center[0] - p_next[0]) ** 2 #  x_
+    - (obs_center[1] - p_next[1]) ** 2, #  y_ 
     ub=0,
     soft_constraint=True,
     penalty_term_cons=SLACK_PEN,
@@ -309,6 +319,7 @@ Q_theta_hist = []
 Q_safe_hist = []
 episode_reward = 0.0
 timings = []
+slack_sum_hist = []
 
 x0_aug_now = x0_aug.reshape(-1, 1).copy()
 
@@ -330,6 +341,8 @@ for t in range(T_sim):
     u_safe = mpc.make_step(x0_aug_now)
     elapsed = time.perf_counter() - start  # seconds
     timings.append(elapsed)
+    eps = np.array([float(mpc.opt_x_num['_eps', k, 0]) for k in range(N)])
+    slack_sum_hist.append(eps.sum())
 
     return_status = mpc.S.stats()['return_status']
     if return_status == 'Infeasible_Problem_Detected':
@@ -366,9 +379,18 @@ for t in range(T_sim):
 
 print("\nSimulation complete.")
 
+# Clearance: distance from the drone to the obstacle surface
+x_hist_arr = np.vstack(x_hist)
+dist = np.linalg.norm(x_hist_arr[:, 0:2] - obs_center, axis=1)
+min_clearance = float(np.min(dist) - obs_radius)
+
+# Slack: sum over the horizon at each time step
+slack_sum_hist = np.array(slack_sum_hist)
+active = slack_sum_hist > 1e-3
+
 import json
 
-results_path = 'psf_quad_results.jsonl'
+results_path = 'psf_quad_results_PSF_sim.jsonl'
 result_record = {
     'run_id':         args.run_id,
     'obs_center_x':   args.obs_center_x,
@@ -389,6 +411,10 @@ result_record = {
     'timings_q99_ms':  float(np.quantile(timings, 0.99)*1000),
     'timing':         [float(t*1000) for t in timings],
     'n_steps':        len(u_hist),
+    'min_clearance':     min_clearance,
+    'slack_frequency':   float(np.mean(active)),
+    'slack_max':         float(np.max(slack_sum_hist)),
+    'slack_mean_active': float(np.mean(slack_sum_hist[active])) if active.any() else 0.0,
 }
 with open(results_path, 'a') as f:
     f.write(json.dumps(result_record) + '\n')
@@ -408,7 +434,7 @@ n_steps = len(u_hist)
 t_axis = np.arange(n_steps) * dt
 t_axis_x = np.arange(n_steps + 1) * dt
 
-traj_path = f'psf_quad_trajectory_PASF_{args.run_id}.npz' if args.run_id else 'psf_quad_trajectory.npz'
+traj_path = f'psf_quad_trajectory_PSF_sim_{args.run_id}.npz' if args.run_id else 'psf_quad_trajectory_PSF_sim.npz'
 np.savez(
     traj_path,
     t_axis=t_axis,
@@ -451,19 +477,19 @@ print(f"Trajectories saved to '{traj_path}'")
 # fig2.suptitle('Quadrotor States and Inputs (true plant, 12-state linearized closed-loop filter + rate constraints)')
 # plt.tight_layout()
 
-# -- Top-view (x-y) trajectory with obstacle projection --
-fig3, ax3 = plt.subplots(figsize=(6, 6))
-theta_c = np.linspace(0, 2 * np.pi, 100)
-ax3.plot(obs_center[0] + obs_radius * np.cos(theta_c),
-         obs_center[1] + obs_radius * np.sin(theta_c), 'r-', label='obstacle (x-y projection)')
-ax3.plot(x_hist[:, 0], x_hist[:, 1], 'b-', linewidth=2, label='trajectory')
-ax3.plot(x0_phys[0], x0_phys[1], 'go', markersize=8, label='start')
-ax3.plot(x_goal[0], x_goal[1], 'k*', markersize=12, label='goal')
-ax3.set_xlabel('x'); ax3.set_ylabel('y')
-ax3.set_title('Top-view (x-y) trajectory')
-ax3.legend(); ax3.grid(alpha=0.3); ax3.set_aspect('equal')
-plt.tight_layout()
+# # -- Top-view (x-y) trajectory with obstacle projection --
+# fig3, ax3 = plt.subplots(figsize=(6, 6))
+# theta_c = np.linspace(0, 2 * np.pi, 100)
+# ax3.plot(obs_center[0] + obs_radius * np.cos(theta_c),
+#          obs_center[1] + obs_radius * np.sin(theta_c), 'r-', label='obstacle (x-y projection)')
+# ax3.plot(x_hist[:, 0], x_hist[:, 1], 'b-', linewidth=2, label='trajectory')
+# ax3.plot(x0_phys[0], x0_phys[1], 'go', markersize=8, label='start')
+# ax3.plot(x_goal[0], x_goal[1], 'k*', markersize=12, label='goal')
+# ax3.set_xlabel('x'); ax3.set_ylabel('y')
+# ax3.set_title('Top-view (x-y) trajectory')
+# ax3.legend(); ax3.grid(alpha=0.3); ax3.set_aspect('equal')
+# plt.tight_layout()
 
-plt.savefig('psf_quad_result.png', dpi=100)
-plt.show()
+# plt.savefig('psf_quad_result.png', dpi=100)
+# plt.show()
 print("Done!")

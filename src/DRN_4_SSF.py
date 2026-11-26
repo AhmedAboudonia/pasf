@@ -48,7 +48,7 @@ h       = env.h
 n_sub   = env.n_substeps
 
 N     = 10
-T_sim = 600
+T_sim = 1000
 
 nx_phys = 12
 n_aug   = 3
@@ -71,7 +71,7 @@ x_max = np.concatenate([env.x_max.copy(), u_max])
 # goal
 x_goal  = env.goal_pos.copy()
 
-SLACK_PEN  = 400
+SLACK_PEN  = 4
 
 
 A_cl   = env.A - env.B @ env.K
@@ -228,7 +228,7 @@ mpc.set_param(
         'ipopt.print_level': 0,
         'print_time': 0,
         'ipopt.sb': 'yes',
-        'ipopt.max_wall_time': 0.08,   # seconds -- tune to your real-time budget
+        'ipopt.max_wall_time': 0.07,   # seconds -- tune to your real-time budget
     }
 )
 
@@ -253,6 +253,12 @@ for name in bounded_state_names:
     mpc.bounds['lower', '_x', name] = x_min[i]
     mpc.bounds['upper', '_x', name] = x_max[i]
 
+# # Terminal constraint: safe equilibrium (hover at any position)
+# for name in ['vx', 'vy', 'vz', 'phi', 'theta', 'psi', 'p', 'q', 'r',
+#              'vxref_prev', 'vyref_prev', 'vzref_prev']:
+#     mpc.terminal_bounds['lower', name] = -1e-3 # -1e-3 #0.0
+#     mpc.terminal_bounds['upper', name] = 1e-3 # 1e-3 # 0.0
+
 mpc.set_nl_cons('rate_vxref_ub',  vxref - vxref_prev_, ub=a_max[0])
 mpc.set_nl_cons('rate_vxref_lb', -(vxref - vxref_prev_), ub=-a_min[0])
 mpc.set_nl_cons('rate_vyref_ub',  vyref - vyref_prev_, ub=a_max[1])
@@ -260,10 +266,14 @@ mpc.set_nl_cons('rate_vyref_lb', -(vyref - vyref_prev_), ub=-a_min[1])
 mpc.set_nl_cons('rate_vzref_ub',  vzref - vzref_prev_, ub=a_max[2])
 mpc.set_nl_cons('rate_vzref_lb', -(vzref - vzref_prev_), ub=-a_min[2])
 
+# Predicted next position, built from the model's own variables
+x_vec_m = vertcat(*[model.x[n] for n in state_names])
+u_vec_m = vertcat(*[model.u[n] for n in ['vxref', 'vyref', 'vzref']])
+p_next = mtimes(DM(Ad[0:2, :]), x_vec_m) + mtimes(DM(Bd[0:2, :]), u_vec_m)
 mpc.set_nl_cons('obstacle',
     (0.2 + obs_radius) ** 2
-    - (obs_center[0] - x_) ** 2
-    - (obs_center[1] - y_) ** 2,
+    - (obs_center[0] - p_next[0]) ** 2
+    - (obs_center[1] - p_next[1]) ** 2,
     ub=0,
     soft_constraint=True,
     penalty_term_cons=SLACK_PEN,
@@ -298,6 +308,7 @@ Q_theta_hist = []
 Q_safe_hist = []
 episode_reward = 0.0
 timings = []
+slack_sum_hist = []
 
 x0_aug_now = x0_aug.reshape(-1, 1).copy()
 
@@ -319,6 +330,8 @@ for t in range(T_sim):
     u_safe = mpc.make_step(x0_aug_now)
     elapsed = time.perf_counter() - start  # seconds
     timings.append(elapsed)
+    eps = np.array([float(mpc.opt_x_num['_eps', k, 0]) for k in range(N)])
+    slack_sum_hist.append(eps.sum())
 
     return_status = mpc.S.stats()['return_status']
     if return_status == 'Infeasible_Problem_Detected':
@@ -355,9 +368,18 @@ for t in range(T_sim):
 
 print("\nSimulation complete.")
 
+# Clearance: distance from the drone to the obstacle surface
+x_hist_arr = np.vstack(x_hist)
+dist = np.linalg.norm(x_hist_arr[:, 0:2] - obs_center, axis=1)
+min_clearance = float(np.min(dist) - obs_radius)
+
+# Slack: sum over the horizon at each time step
+slack_sum_hist = np.array(slack_sum_hist)
+active = slack_sum_hist > 1e-3
+
 import json
 
-results_path = 'psf_quad_results.jsonl'
+results_path = 'psf_quad_results_SSF_sim.jsonl'
 result_record = {
     'run_id':         args.run_id,
     'obs_center_x':   args.obs_center_x,
@@ -378,6 +400,10 @@ result_record = {
     'timings_q99_ms':  float(np.quantile(timings, 0.99)*1000),
     'timing':         [float(t*1000) for t in timings],
     'n_steps':        len(u_hist),
+    'min_clearance':     min_clearance,
+    'slack_frequency':   float(np.mean(active)),
+    'slack_max':         float(np.max(slack_sum_hist)),
+    'slack_mean_active': float(np.mean(slack_sum_hist[active])) if active.any() else 0.0,
 }
 with open(results_path, 'a') as f:
     f.write(json.dumps(result_record) + '\n')
@@ -396,7 +422,7 @@ n_steps = len(u_hist)
 t_axis = np.arange(n_steps) * dt
 t_axis_x = np.arange(n_steps + 1) * dt
 
-traj_path = f'psf_quad_trajectory_PASF_{args.run_id}.npz' if args.run_id else 'psf_quad_trajectory.npz'
+traj_path = f'psf_quad_trajectory_SSF_sim_{args.run_id}.npz' if args.run_id else 'psf_quad_trajectory_SSF_sim.npz'
 np.savez(
     traj_path,
     t_axis=t_axis,

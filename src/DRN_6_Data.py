@@ -2,13 +2,19 @@ import json
 import numpy as np
 import matplotlib.pyplot as plt
 
+import matplotlib
+matplotlib.rcParams['pdf.fonttype'] = 42
+matplotlib.rcParams['ps.fonttype'] = 42
+
 GROUP_SIZE = 10
 
 OBS_RADIUS = [0.5, 0.75, 1.0]
 
 METHODS = [
-    {"path": "psf_quad_results_GenPASF_org.jsonl", "label": "Performance-aware"},
-    {"path": "psf_quad_results_baseline_org.jsonl", "label": "Standard"},
+    # {"path": "psf_quad_results_GenPASF_org.jsonl", "label": "Performance-aware"},
+    # {"path": "psf_quad_results_baseline_org.jsonl", "label": "Standard"},
+    {"path": "psf_quad_results_PSF_sim.jsonl", "label": "Performance-aware"},
+    {"path": "psf_quad_results_SSF_sim.jsonl", "label": "Standard"},
 ]
 
 FONT_LEGEND = 12
@@ -66,7 +72,7 @@ else:
 n_files = len(METHODS)
 bar_width = 0.8 / n_files
 
-fig, ax = plt.subplots(figsize=(1.5 * n_groups + 2, 4))
+fig, ax = plt.subplots(figsize=(1.5 * n_groups + 2, 3))
 
 for i, entry in enumerate(METHODS):
     means = all_means[i]
@@ -83,7 +89,7 @@ for i, entry in enumerate(METHODS):
 ax.set_xticks(x)
 ax.set_xticklabels(x_labels, fontsize=FONT_TICK)
 ax.tick_params(axis='y', labelsize=FONT_TICK)
-ax.set_xlabel('Obstacle Radius', fontsize=FONT_AXIS_LABEL)
+ax.set_xlabel('Obstacle Radius [m]', fontsize=FONT_AXIS_LABEL)
 ax.set_ylabel('Episode Return', fontsize=FONT_AXIS_LABEL)
 ax.legend(fontsize=FONT_LEGEND)
 ax.grid(alpha=0.3, axis='y')

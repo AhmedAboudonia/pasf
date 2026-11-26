@@ -3,10 +3,14 @@ import os
 import numpy as np
 import matplotlib.pyplot as plt
 
+import matplotlib
+matplotlib.rcParams['pdf.fonttype'] = 42
+matplotlib.rcParams['ps.fonttype'] = 42
+
 parser = argparse.ArgumentParser(description="Plot two groups of drone trajectories in solid red / blue.")
 parser.add_argument('--dir', type=str, default='.', help='Directory containing the .npz files')
-parser.add_argument('--prefix1', type=str, default='Sam_1', help='Filename prefix for group 1 (files <prefix1>_0.npz .. <prefix1>_9.npz)')
-parser.add_argument('--prefix2', type=str, default='Sam_3', help='Filename prefix for group 2 (files <prefix2>_0.npz .. <prefix2>_9.npz)')
+parser.add_argument('--prefix1', type=str, default='psf_quad_trajectory_SSF_sim', help='Filename prefix for group 1 (files <prefix1>_0.npz .. <prefix1>_9.npz)')
+parser.add_argument('--prefix2', type=str, default='psf_quad_trajectory_PSF_sim', help='Filename prefix for group 2 (files <prefix2>_0.npz .. <prefix2>_9.npz)')
 parser.add_argument('--n', type=int, default=10, help='Number of trajectories per group (X in {0,...,n-1})')
 parser.add_argument('-l1', '--label1', type=str, default='Standard', help='Legend label for group 1')
 parser.add_argument('-l2', '--label2', type=str, default='Performance Aware', help='Legend label for group 2')
@@ -51,7 +55,7 @@ for idx, d in enumerate(all_others):
 
 
 # Plot
-fig, ax = plt.subplots(figsize=(8, 5.5))
+fig, ax = plt.subplots(figsize=(10, 3))
 theta_c = np.linspace(0, 2 * np.pi, 100)
 
 LINE_COLOR_1 = 'red'
@@ -89,8 +93,8 @@ plot_group(xy2_list, LINE_COLOR_2, args.label2)
 # Goal
 ax.plot(x_goal[0], x_goal[1], 'k*', markersize=12, zorder=5, label='Goal')
 
-ax.set_xlabel('x', fontsize=16)
-ax.set_ylabel('y', fontsize=16)
+ax.set_xlabel('x [m]', fontsize=16)
+ax.set_ylabel('y [m]', fontsize=16)
 ax.tick_params(axis='both', labelsize=13)
 ax.legend(loc='upper left', fontsize=13)
 ax.grid(alpha=0.3)

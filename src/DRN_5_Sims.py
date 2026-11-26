@@ -2,7 +2,7 @@ import subprocess
 import sys
 import numpy as np
 
-SCRIPT = "DRN_4_PSF.py" # or DRN_4_SSF.py
+SCRIPT = "DRN_4_SSF.py" # or DRN_4_SSF.py
 N_PERTURB = 10
 PERTURB_STD = 0.1
 SEED = 42
